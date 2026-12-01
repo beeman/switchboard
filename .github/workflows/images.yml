@@ -29,45 +29,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Choose images
+    runs-on: ubuntu-24.04
+    outputs:
+      include: ${{ steps.set.outputs.include }}
+    steps:
+      - id: set
+        env:
+          ONLY: ${{ github.event.inputs.only || 'all' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          only = os.environ["ONLY"]
+          rows = [
+              {"image": "client", "arch": "amd64", "runner": "ubuntu-24.04", "platform": "linux/amd64", "timeout": 30},
+              {"image": "client", "arch": "arm64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64", "timeout": 30},
+              {"image": "console", "arch": "amd64", "runner": "ubuntu-24.04", "platform": "linux/amd64", "timeout": 90},
+              {"image": "console", "arch": "arm64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64", "timeout": 90},
+              {"image": "voice", "arch": "amd64", "runner": "ubuntu-24.04", "platform": "linux/amd64", "timeout": 180},
+              {"image": "voice", "arch": "arm64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64", "timeout": 180},
+          ]
+          if only != "all":
+              rows = [row for row in rows if row["image"] == only]
+          if not rows:
+              raise SystemExit(f"unknown image selection: {only}")
+          path = os.environ["GITHUB_OUTPUT"]
+          with open(path, "a", encoding="utf-8") as handle:
+              handle.write("include<<EOF\n")
+              handle.write(json.dumps(rows))
+              handle.write("\nEOF\n")
+          PY
+
   build:
     name: ${{ matrix.image }} ${{ matrix.arch }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
-    if: github.event_name != 'workflow_dispatch' || github.event.inputs.only == 'all' || github.event.inputs.only == matrix.image
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - image: client
-            arch: amd64
-            runner: ubuntu-24.04
-            platform: linux/amd64
-            timeout: 30
-          - image: client
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            timeout: 30
-          - image: console
-            arch: amd64
-            runner: ubuntu-24.04
-            platform: linux/amd64
-            timeout: 90
-          - image: console
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            timeout: 90
-          - image: voice
-            arch: amd64
-            runner: ubuntu-24.04
-            platform: linux/amd64
-            timeout: 180
-          - image: voice
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            timeout: 180
+        include: ${{ fromJson(needs.plan.outputs.include) }}
     steps:
       - uses: actions/checkout@v4
 
