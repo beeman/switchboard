@@ -48,12 +48,11 @@ services:
       - ./scripts/render_config.py:/switchboard/render_config.py:ro
       - ./prompt/agent-base-prompt.txt:/opt/xiaozhi-esp32-server/agent-base-prompt.txt:ro
       - console-runtime:/switchboard-console:ro
+    # console-seed stays out of this list. It belongs to the console profile.
+    # Container Manager's Compose rejects a dependency on a profiled service.
     depends_on:
       speech:
         condition: service_healthy
-      console-seed:
-        condition: service_completed_successfully
-        required: false
 
   client:
     image: ${CLIENT_IMAGE:-ghcr.io/beeman/switchboard-client:0.1.0}

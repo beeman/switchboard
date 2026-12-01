@@ -86,13 +86,6 @@ Compose pulls:
 
 GitHub Actions publishes those three Switchboard images for `linux/amd64` and `linux/arm64`. A push to `main` that changes the workflow, the build script, the client, or `compose.yaml` starts it. The Actions tab can also run **Publish images** by hand. The voice server image is built from upstream tag `v0.9.8`. That build installs PyTorch, so it takes a while and runs on GitHub-hosted runners. Upstream tags named `server_latest` are amd64-only since 0.8.2.
 
-On a Synology NAS, clone this repo, write the env file with a host the browser and the devices can reach, put the FunASR weights in `models/`, then pull and start. The NAS does not build the images.
-
-```sh
-docker compose pull
-docker compose up
-```
-
 `docker compose up` uses the pulled images. Leave off `--build`. Ollama still has to be reachable at `OLLAMA_BASE_URL`. With the console profile, use `docker compose --profile console pull` and `docker compose --profile console up`.
 
 The same build can run on a machine that is logged in to `ghcr.io` and can push:
@@ -108,6 +101,37 @@ The client image is also built by Compose from `client/` when a local image is n
 The voice server is MIT licensed, Copyright (c) 2025 xinnan-tech. The build copies that license into the image as `UPSTREAM-LICENSE`.
 
 The first Actions run creates the packages. If a pull asks for a login, open each package and set the visibility to public. After that, pulling needs no login.
+
+## On a Synology NAS
+
+Clone this repo onto the volume that holds Docker data. DSM's root volume is small, and the FunASR weights are about 893 MB. Write the env file there with a host the browser and the devices can reach, and put the weights in `models/`. The NAS does not build the images. DSM sshd often has no SFTP subsystem, so `scp` fails. Copy the weights over `ssh`.
+
+Keep only `compose.yaml`. Container Manager warns when `docker-compose.yml` is present as well, and it uses `compose.yaml`. Its Compose parser rejects `depends_on.required`, including a dependency on the profiled `console-seed` service. The voice server waits only on Speech. With the console profile, run the seed after the first start, as in the Console section below. Leave Web Station's web portal unchecked. Compose publishes the Client, the WebSocket port, and the OTA port.
+
+```sh
+docker compose pull
+docker compose up
+```
+
+FunASR will not load when the voice server sees less than 2 GB free. Loading the weights asks for more than that, and a machine with about 2 GB of RAM gets the process killed. Speech is the other large process. On a low-power CPU it can take a long time to become healthy. An NNPACK warning there is harmless. A small NAS can run the Client. Run the voice server and Speech on a machine with several GB free.
+
+That split is still one Instance. On the larger machine, start Speech and the voice server. Set `OLLAMA_BASE_URL` to an Ollama the voice server can reach. On that same machine, `http://host.docker.internal:11434` works while Ollama is running. From another machine, Ollama has to listen beyond localhost (`OLLAMA_HOST=0.0.0.0:11434` is the usual setting) and `OLLAMA_BASE_URL` is the URL the voice server container opens. `OLLAMA_MODEL` has to match the pulled tag, such as `qwen3`.
+
+Ollama is the language model. Speech stays Kokoro inside the Instance. Ollama 0.11 has no `/v1/audio/speech` endpoint, so it cannot take Kokoro's place. FunASR stays inside the voice server.
+
+On the NAS, set `OTA_URL` to that voice server's OTA URL, a host and port the browser can open, and start the Client on its own:
+
+```sh
+docker compose up -d --no-deps client
+```
+
+The Client writes `OTA_URL` into the page when the container starts. A later edit to `.env` shows up after the Client is recreated:
+
+```sh
+docker compose up -d --no-deps --force-recreate client
+```
+
+A full `docker compose up` starts the voice server and Speech too. On a small NAS, stop those two and leave them stopped. The browser loads the Client from the NAS, calls `OTA_URL`, and then opens the Advertised WebSocket URL from the response. That URL is the voice server.
 
 ## Console
 
@@ -127,6 +151,8 @@ OTA_URL=http://<host>:8002/xiaozhi/ota/
 
 ```sh
 docker compose --profile console up
+docker compose --profile console run --rm --no-deps console-seed
+docker compose --profile console restart voice-server
 ```
 
 Open `http://127.0.0.1:8002` when `CONSOLE_PORT` is `8002`. Register the first account. That account is the administrator. The password needs an uppercase letter, a lowercase letter, and a digit. Add an agent, connect the client, and bind it with the six-digit code the client prints.

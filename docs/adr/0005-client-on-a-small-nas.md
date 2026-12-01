@@ -1,0 +1,5 @@
+# Client on a small NAS
+
+FunASR in the voice server will not load when free memory is under 2 GB, and the process is large enough that a machine with about 2 GB of RAM gets it killed. Speech is a second large process and is slow on a low-power CPU. The Client is a static page. Its container may run on a Synology NAS while the voice server and Speech run on a machine with several GB free. The Client's OTA URL points at that voice server, and the page picks up a new OTA URL only when the Client container is recreated. Ollama stays the language model, at `OLLAMA_BASE_URL`. It is not Speech. The speech request body is Kokoro, and Ollama 0.11 does not serve `/v1/audio/speech`. FunASR stays in the voice server.
+
+Container Manager on DSM starts that project from `compose.yaml` alone. A second Compose filename makes it warn and pick `compose.yaml`. Its parser rejects `depends_on.required`, so the voice server does not depend on the profiled console seed. Web Station's portal stays off. Compose publishes the Client and the voice server ports.
