@@ -84,22 +84,30 @@ Compose pulls:
 - `ghcr.io/beeman/switchboard-console:0.9.8` (only with the console profile)
 - `ghcr.io/remsky/kokoro-fastapi-cpu:v0.9.0` (already multi-arch; this repo does not rebuild it)
 
-The voice server image is built from upstream tag `v0.9.8` for `linux/amd64` and `linux/arm64`. Upstream tags named `server_latest` are amd64-only since 0.8.2.
+GitHub Actions publishes those three Switchboard images for `linux/amd64` and `linux/arm64`. A push to `main` that changes the workflow, the build script, the client, or `compose.yaml` starts it. The Actions tab can also run **Publish images** by hand. The voice server image is built from upstream tag `v0.9.8`. That build installs PyTorch, so it takes a while and runs on GitHub-hosted runners. Upstream tags named `server_latest` are amd64-only since 0.8.2.
+
+On a Synology NAS, clone this repo, write the env file with a host the browser and the devices can reach, put the FunASR weights in `models/`, then pull and start. The NAS does not build the images.
+
+```sh
+docker compose pull
+docker compose up
+```
+
+`docker compose up` uses the pulled images. Leave off `--build`. Ollama still has to be reachable at `OLLAMA_BASE_URL`. With the console profile, use `docker compose --profile console pull` and `docker compose --profile console up`.
+
+The same build can run on a machine that is logged in to `ghcr.io` and can push:
 
 ```sh
 ./scripts/build-images.sh
 ```
 
-That clones the pin into a temp directory, builds the voice server and the console, and pushes them. `SWITCHBOARD_ONLY=console` or `SWITCHBOARD_ONLY=voice` builds one of them. `SWITCHBOARD_PUSH=0` loads the image for the machine you are on instead of pushing.
+That clones the pin into a temp directory, builds the voice server and the console, and pushes them. `SWITCHBOARD_ONLY=console` or `SWITCHBOARD_ONLY=voice` builds one of them. `SWITCHBOARD_PUSH=0` loads the image for the machine you are on instead of pushing. Actions calls this script once per architecture, then publishes the multi-arch tags.
 
-The client image is also built by Compose from `client/` when a local image is not present. Publish it with:
-
-```sh
-docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/beeman/switchboard-client:0.1.0 --push client
-```
+The client image is also built by Compose from `client/` when a local image is not present. Actions publishes `ghcr.io/beeman/switchboard-client:0.1.0`.
 
 The voice server is MIT licensed, Copyright (c) 2025 xinnan-tech. The build copies that license into the image as `UPSTREAM-LICENSE`.
+
+The first Actions run creates the packages. If a pull asks for a login, open each package and set the visibility to public. After that, pulling needs no login.
 
 ## Console
 
